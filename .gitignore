@@ -1,0 +1,61 @@
+# ROS / colcon workspace
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+venv/
+.env
+*.egg
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# STM32 / firmware build
+*.o
+*.bin
+*.hex
+*.elf
+*.list
+*.map
+Build/
+Debug/
+Release/
+*.launch
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Thumbs
+Thumbs.db
+ehthumbs.db
+
+# Packed files
+*.zip
+*.rar
+*.7z
+*.tar.gz
+*.dmg
+
+# 3D models (too large)
+src/arm_description/meshes/*.stl
+src/arm_description/meshes/*.dae
+src/arm_description/meshes/*.DAE
+src/arm_description/meshes/*.STL
+
+# Logs
+*.log
+
+# Claude Code
+.claude/

@@ -1,0 +1,287 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="six_axis_arm">
+
+<!--
+  DAE 模型支持:
+  将 7 个 DAE 文件放入 src/arm_description/meshes/ 后，启动时追加 use_mesh:=1:
+    ros2 launch arm_description sim.launch.py use_mesh:=1
+
+  需要的文件: base.dae, link1.dae, link2.dae, link3.dae,
+              link4.dae, link5.dae, link6.dae
+  每个 DAE 的原点应位于对应关节的旋转中心。
+-->
+
+<xacro:arg name="use_mesh" default="0"/>
+
+<xacro:property name="PI_VAL" value="3.141592653589793"/>
+<xacro:property name="HALF_PI" value="1.5707963267948966"/>
+<xacro:property name="mesh_dir" value="$(find arm_description)/meshes"/>
+
+<!-- ── Visual helpers ── -->
+<xacro:macro name="mesh_or_cylinder" params="mesh_file radius length color">
+  <xacro:if value="$(arg use_mesh)">
+    <visual>
+      <geometry><mesh filename="${mesh_dir}/${mesh_file}"/></geometry>
+      <material name="${color}"/>
+    </visual>
+  </xacro:if>
+  <xacro:unless value="$(arg use_mesh)">
+    <visual>
+      <geometry><cylinder radius="${radius}" length="${length}"/></geometry>
+      <material name="${color}"/>
+    </visual>
+  </xacro:unless>
+</xacro:macro>
+
+<!-- ── Simple cylinder link ── -->
+<xacro:macro name="cylinder_link" params="name mesh_file radius length mass color">
+  <link name="${name}">
+    <xacro:mesh_or_cylinder mesh_file="${mesh_file}" radius="${radius}" length="${length}" color="${color}"/>
+    <collision>
+      <geometry><cylinder radius="${radius}" length="${length}"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="${mass}"/>
+      <inertia ixx="${mass*(3*radius*radius+length*length)/12}"
+               iyy="${mass*(3*radius*radius+length*length)/12}"
+               izz="${mass*radius*radius/2}"
+               ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+</xacro:macro>
+
+<!-- ── Revolute joint ── -->
+<xacro:macro name="revolute_joint" params="name parent child xyz rpy axis lower upper effort vel">
+  <joint name="${name}" type="revolute">
+    <parent link="${parent}"/><child link="${child}"/>
+    <origin xyz="${xyz}" rpy="${rpy}"/>
+    <axis xyz="${axis}"/>
+    <limit lower="${lower}" upper="${upper}" effort="${effort}" velocity="${vel}"/>
+    <dynamics damping="1.0" friction="1.0"/>
+  </joint>
+</xacro:macro>
+
+<!-- ================================================================== -->
+<!--  Links                                                              -->
+<!-- ================================================================== -->
+
+<!--
+  坐标系约定:
+    X → 红色 (前方)
+    Y → 绿色 (左侧)
+    Z → 蓝色 (上方)
+  base_link 原点位于底座底平面中心 (z=0)，底座圆柱高 160mm，顶面位于 z=0.16。
+-->
+
+<!-- Base (fixed — kinematic + massive inertia prevents drifting) -->
+<link name="base_link">
+  <xacro:if value="$(arg use_mesh)">
+    <visual>
+      <geometry><mesh filename="${mesh_dir}/base.dae"/></geometry>
+      <material name="dark_grey"/>
+    </visual>
+  </xacro:if>
+  <xacro:unless value="$(arg use_mesh)">
+    <visual>
+      <geometry><cylinder radius="0.05" length="0.16"/></geometry>
+      <origin xyz="0 0 0.08" rpy="0 0 0"/>
+      <material name="dark_grey"><color rgba="0.3 0.3 0.3 1"/></material>
+    </visual>
+  </xacro:unless>
+  <collision>
+    <geometry><cylinder radius="0.05" length="0.16"/></geometry>
+    <origin xyz="0 0 0.08" rpy="0 0 0"/>
+  </collision>
+  <inertial>
+    <origin xyz="0 0 0.08" rpy="0 0 0"/>
+    <mass value="1000.0"/>
+    <inertia ixx="100.0" iyy="100.0" izz="100.0" ixy="0" ixz="0" iyz="0"/>
+  </inertial>
+
+  <!-- XYZ Coordinate axes (50mm arrows) -->
+  <visual name="axis_x">
+    <geometry><cylinder radius="0.002" length="0.05"/></geometry>
+    <origin xyz="0.025 0 0.005" rpy="0 ${HALF_PI} 0"/>
+    <material name=""><color rgba="1 0 0 1"/></material>
+  </visual>
+  <visual name="axis_y">
+    <geometry><cylinder radius="0.002" length="0.05"/></geometry>
+    <origin xyz="0 0.025 0.005" rpy="${HALF_PI} 0 0"/>
+    <material name=""><color rgba="0 1 0 1"/></material>
+  </visual>
+  <visual name="axis_z">
+    <geometry><cylinder radius="0.002" length="0.05"/></geometry>
+    <origin xyz="0 0 0.025" rpy="0 0 0"/>
+    <material name=""><color rgba="0 0.3 1 1"/></material>
+  </visual>
+</link>
+
+<link name="base_plate">
+  <visual>
+    <geometry><box size="0.25 0.25 0.005"/></geometry>
+    <material name="grey"><color rgba="0.5 0.5 0.5 1"/></material>
+  </visual>
+  <collision><geometry><box size="0.25 0.25 0.005"/></geometry></collision>
+  <inertial><mass value="1000.0"/><inertia ixx="100.0" iyy="100.0" izz="100.0" ixy="0" ixz="0" iyz="0"/></inertial>
+</link>
+
+<joint name="base_plate_joint" type="fixed">
+  <parent link="base_link"/><child link="base_plate"/>
+  <origin xyz="0 0 0.0025" rpy="0 0 0"/>
+</joint>
+
+<!-- Joint 1: Yaw -->
+<xacro:cylinder_link name="link1" mesh_file="link1.dae" radius="0.018" length="0.155" mass="2.0" color="red"/>
+<xacro:revolute_joint name="joint1" parent="base_link" child="link1"
+  xyz="0 0 0.155" rpy="0 0 0" axis="0 0 1"
+  lower="-3.1416" upper="3.1416" effort="50" vel="3.14"/>
+
+<!-- Joint 2: Shoulder — 只允许上抬 (≥0) -->
+<link name="link2">
+  <xacro:if value="$(arg use_mesh)">
+    <visual>
+      <geometry><mesh filename="${mesh_dir}/link2.dae"/></geometry>
+      <material name="orange"/>
+    </visual>
+  </xacro:if>
+  <xacro:unless value="$(arg use_mesh)">
+    <visual>
+      <geometry><cylinder radius="0.016" length="0.200"/></geometry>
+      <origin xyz="0.100 0 0" rpy="0 ${HALF_PI} 0"/>
+      <material name="orange"><color rgba="0.90 0.49 0.13 1"/></material>
+    </visual>
+  </xacro:unless>
+  <collision><geometry><cylinder radius="0.016" length="0.200"/></geometry>
+    <origin xyz="0.100 0 0" rpy="0 ${HALF_PI} 0"/></collision>
+  <inertial><mass value="3.0"/><inertia ixx="0.015" iyy="0.015" izz="0.0004" ixy="0" ixz="0" iyz="0"/></inertial>
+</link>
+<xacro:revolute_joint name="joint2" parent="link1" child="link2"
+  xyz="0 0 0" rpy="0 0 0" axis="0 1 0"
+  lower="0.0" upper="1.5708" effort="50" vel="3.14"/>
+
+<!-- Joint 3: Elbow — 只允许上凸 (≤0，肘部向后弯) -->
+<link name="link3">
+  <xacro:if value="$(arg use_mesh)">
+    <visual>
+      <geometry><mesh filename="${mesh_dir}/link3.dae"/></geometry>
+      <material name="yellow"/>
+    </visual>
+  </xacro:if>
+  <xacro:unless value="$(arg use_mesh)">
+    <visual>
+      <geometry><cylinder radius="0.013" length="0.180"/></geometry>
+      <origin xyz="0.090 0 0" rpy="0 ${HALF_PI} 0"/>
+      <material name="yellow"><color rgba="0.95 0.77 0.06 1"/></material>
+    </visual>
+  </xacro:unless>
+  <collision><geometry><cylinder radius="0.013" length="0.180"/></geometry>
+    <origin xyz="0.090 0 0" rpy="0 ${HALF_PI} 0"/></collision>
+  <inertial><mass value="2.5"/><inertia ixx="0.012" iyy="0.012" izz="0.0003" ixy="0" ixz="0" iyz="0"/></inertial>
+</link>
+<xacro:revolute_joint name="joint3" parent="link2" child="link3"
+  xyz="0.200 0 0" rpy="0 0 0" axis="0 1 0"
+  lower="-1.5708" upper="0.0" effort="50" vel="3.14"/>
+
+<!-- Joint 4: Wrist roll -->
+<xacro:cylinder_link name="link4" mesh_file="link4.dae" radius="0.011" length="0.050" mass="1.0" color="green"/>
+<xacro:revolute_joint name="joint4" parent="link3" child="link4"
+  xyz="0.180 0 0" rpy="0 0 0" axis="0 0 1"
+  lower="-3.1416" upper="3.1416" effort="30" vel="6.28"/>
+
+<!-- Joint 5: Wrist pitch -->
+<xacro:cylinder_link name="link5" mesh_file="link5.dae" radius="0.009" length="0.040" mass="0.5" color="blue"/>
+<xacro:revolute_joint name="joint5" parent="link4" child="link5"
+  xyz="0 0 0" rpy="0 0 0" axis="0 1 0"
+  lower="-2.0944" upper="2.0944" effort="30" vel="6.28"/>
+
+<!-- Joint 6: Wrist roll -->
+<link name="link6">
+  <xacro:if value="$(arg use_mesh)">
+    <visual>
+      <geometry><mesh filename="${mesh_dir}/link6.dae"/></geometry>
+      <material name="purple"/>
+    </visual>
+  </xacro:if>
+  <xacro:unless value="$(arg use_mesh)">
+    <visual>
+      <geometry><cylinder radius="0.007" length="0.110"/></geometry>
+      <origin xyz="0 0 0.055" rpy="0 0 0"/>
+      <material name="purple"><color rgba="0.61 0.35 0.71 1"/></material>
+    </visual>
+  </xacro:unless>
+  <collision><geometry><cylinder radius="0.007" length="0.110"/></geometry></collision>
+  <inertial><mass value="0.5"/><inertia ixx="0.001" iyy="0.001" izz="0.00005" ixy="0" ixz="0" iyz="0"/></inertial>
+</link>
+<xacro:revolute_joint name="joint6" parent="link5" child="link6"
+  xyz="0 0 0" rpy="0 0 0" axis="0 0 1"
+  lower="-3.1416" upper="3.1416" effort="30" vel="6.28"/>
+
+<!-- Tool (fixed) -->
+<link name="tool">
+  <visual>
+    <geometry><cylinder radius="0.003" length="0.030"/></geometry>
+    <origin xyz="0 0 0.015" rpy="0 0 0"/>
+    <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
+  </visual>
+  <collision><geometry><cylinder radius="0.003" length="0.030"/></geometry></collision>
+  <inertial><mass value="0.05"/><inertia ixx="0.00001" iyy="0.00001" izz="0.000001" ixy="0" ixz="0" iyz="0"/></inertial>
+</link>
+<joint name="tool_joint" type="fixed">
+  <parent link="link6"/><child link="tool"/>
+  <origin xyz="0 0 0.110" rpy="0 0 0"/>
+</joint>
+
+<!-- ================================================================== -->
+<!--  ros2_control                                                       -->
+<!-- ================================================================== -->
+
+<ros2_control name="GazeboSimSystem" type="system">
+  <hardware>
+    <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+  </hardware>
+  <joint name="joint1">
+    <command_interface name="position"/>
+    <state_interface name="position"/>
+    <state_interface name="velocity"/>
+  </joint>
+  <joint name="joint2">
+    <command_interface name="position"/>
+    <state_interface name="position"/>
+    <state_interface name="velocity"/>
+  </joint>
+  <joint name="joint3">
+    <command_interface name="position"/>
+    <state_interface name="position"/>
+    <state_interface name="velocity"/>
+  </joint>
+  <joint name="joint4">
+    <command_interface name="position"/>
+    <state_interface name="position"/>
+    <state_interface name="velocity"/>
+  </joint>
+  <joint name="joint5">
+    <command_interface name="position"/>
+    <state_interface name="position"/>
+    <state_interface name="velocity"/>
+  </joint>
+  <joint name="joint6">
+    <command_interface name="position"/>
+    <state_interface name="position"/>
+    <state_interface name="velocity"/>
+  </joint>
+</ros2_control>
+
+<gazebo>
+  <plugin
+    filename="gz_ros2_control-system"
+    name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+    <parameters>$(find arm_description)/config/arm_controllers.yaml</parameters>
+  </plugin>
+</gazebo>
+
+<!-- Fix base_link — kinematic link, immune to reaction forces -->
+<gazebo reference="base_link">
+  <kinematic>true</kinematic>
+</gazebo>
+
+</robot>
